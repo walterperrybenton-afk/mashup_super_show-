@@ -16,6 +16,7 @@ import app as show_app
 import api_hunter
 import auto_license_fetcher
 import handle_registry
+import notify
 import portfolio_data
 import rss_funnel
 import secret_lockbox
@@ -269,6 +270,23 @@ class SophieApprovalTests(unittest.TestCase):
                 retry = sophie_approval.generate_draft(date(2026, 12, 27), once=True)
                 self.assertEqual(retry["draft_id"], card["draft_id"])
                 self.assertEqual(retry["status"], "approved")
+
+
+class NotifyTests(unittest.TestCase):
+    def test_alert_is_skipped_without_a_webhook(self) -> None:
+        with patch.dict("os.environ", {"DISCORD_WEBHOOK_URL": ""}), patch.object(notify.requests, "post") as post:
+            self.assertFalse(notify.draft_failed("2026-12-28"))
+        post.assert_not_called()
+
+    def test_failed_alert_does_not_raise_or_log_the_webhook(self) -> None:
+        url = "https://discord.invalid/api/webhooks/private"
+        with (
+            patch.dict("os.environ", {"DISCORD_WEBHOOK_URL": url}),
+            patch.object(notify.requests, "post", side_effect=ConnectionError(url)),
+            self.assertLogs("notify", level="WARNING") as logs,
+        ):
+            self.assertFalse(notify.draft_ready({"status": "pending_approval", "show_date": "2026-12-28"}))
+        self.assertNotIn(url, "".join(logs.output))
 
 
 class DirectorTests(unittest.TestCase):
