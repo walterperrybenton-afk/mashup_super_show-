@@ -272,15 +272,15 @@ def has_approval_token():
 
 @app.before_request
 def block_public_sophie_actions():
-    # The hosted site has no sign-in: approving a draft needs the approval token,
-    # and every other Sophie write action stays local only.
+    # The hosted site has no sign-in: creating or approving a draft needs the
+    # approval token, and every other Sophie write action stays local only.
     if not (
         os.getenv("RAILWAY_ENVIRONMENT")
         and request.method == "POST"
         and request.path.startswith("/api/sophie/")
     ):
         return None
-    if request.path != "/api/sophie/approve":
+    if request.path not in ("/api/sophie/approve", "/api/sophie/generate"):
         return jsonify({"error": "disabled on the public site"}), 403
     if not has_approval_token():
         return jsonify({"error": "wrong or missing approval token"}), 403
@@ -391,6 +391,17 @@ def api_sophie_approval_card():
     return jsonify(sophie_approval.get_current_draft())
 
 
+@app.post("/api/sophie/generate")
+def api_sophie_generate():
+    try:
+        card = sophie_approval.generate_draft()
+    except Exception:
+        # Request errors can carry the YouTube key in their URL, so log no details.
+        app.logger.error("Draft generation failed")
+        return jsonify({"error": "could not create a draft"}), 502
+    return jsonify(card)
+
+
 @app.post("/api/sophie/approve")
 def api_sophie_approve():
     payload = request.get_json(silent=True) or {}
@@ -441,31 +452,36 @@ def sophie_approval_page():
         <p>Show date: {{ card.show_date }}</p>
         <p>Status: {{ card.status }}</p>
         {% if card.reason %}<p>{{ card.reason }}</p>{% endif %}
-        {% if card.draft_id and card.status == "pending_approval" %}
         {% if needs_token %}
         <label>Approval token <input id="token" type="password" autocomplete="current-password"></label>
         {% endif %}
-        <button onclick="approve()">Approve final draft</button>
+        <button onclick="send('generate')">Create new draft</button>
+        {% if card.draft_id and card.status == "pending_approval" %}
+        <button onclick="send('approve')">Approve final draft</button>
+        {% endif %}
         <p id="result"></p>
         <script>
-          async function approve() {
-            const response = await fetch("/api/sophie/approve", {
+          async function send(action) {
+            const result = document.getElementById("result");
+            result.innerText = "Working...";
+            const response = await fetch("/api/sophie/" + action, {
               method: "POST",
               headers: {"Content-Type": "application/json"},
               body: JSON.stringify({
-                draft_id: {{ card.draft_id|tojson }},
+                draft_id: {{ card.draft_id|default(none)|tojson }},
                 token: document.getElementById("token")?.value
               })
             });
-            if (response.ok) {
+            if (!response.ok) {
+              result.innerText =
+                response.status === 403 ? "Wrong or missing token" : "That failed";
+            } else if (action === "approve") {
               document.body.innerText = "Approved";
-              return;
+            } else {
+              location.reload();
             }
-            document.getElementById("result").innerText =
-              response.status === 403 ? "Wrong or missing token" : "Approval failed";
           }
         </script>
-        {% endif %}
         </body></html>
         """,
         card=card,
