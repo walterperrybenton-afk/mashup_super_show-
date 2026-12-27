@@ -83,6 +83,17 @@ class FlaskRouteTests(unittest.TestCase):
             resp = self.client.post("/api/sophie/approve", json={"draft_id": "d", "token": ""})
             self.assertEqual(resp.status_code, 403)
 
+    def test_public_draft_creation_needs_the_token(self) -> None:
+        env = {"RAILWAY_ENVIRONMENT": "production", "SOPHIE_APPROVAL_TOKEN": "right"}
+        with (
+            patch.dict("os.environ", env),
+            patch.object(sophie_approval, "generate_draft", return_value={"status": "blocked"}),
+        ):
+            denied = self.client.post("/api/sophie/generate", json={"token": "wrong"})
+            self.assertEqual(denied.status_code, 403)
+            ok = self.client.post("/api/sophie/generate", json={"token": "right"})
+            self.assertEqual(ok.status_code, 200)
+
     def test_health_route(self) -> None:
         resp = self.client.get("/health")
         self.assertEqual(resp.status_code, 200)

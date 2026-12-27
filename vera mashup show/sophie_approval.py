@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -9,8 +10,10 @@ import rss_funnel
 import show_plan
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "show_drafts.sqlite3"
-APPROVAL_CARD_PATH = BASE_DIR / "approval_card.json"
+# On Railway the attached volume keeps drafts through restarts.
+DATA_DIR = Path(os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or BASE_DIR)
+DB_PATH = DATA_DIR / "show_drafts.sqlite3"
+APPROVAL_CARD_PATH = DATA_DIR / "approval_card.json"
 
 
 def init_db(conn: sqlite3.Connection) -> None:

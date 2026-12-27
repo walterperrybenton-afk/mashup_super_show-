@@ -10,7 +10,7 @@ from secret_lockbox import get_secret
 
 BASE_DIR = Path(__file__).resolve().parent
 CHANNELS_FILE = BASE_DIR / "channels.txt"
-DB_PATH = BASE_DIR / "youtube_funnel.sqlite3"
+DB_PATH = Path(os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or BASE_DIR) / "youtube_funnel.sqlite3"
 API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
 
 NS = {"atom": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
@@ -63,10 +63,14 @@ def init_db(conn: sqlite3.Connection) -> None:
 
 
 def fetch_rss_ids(max_per_channel: int = 15) -> list[tuple[str, str, str]]:
-    if not CHANNELS_FILE.exists():
-        return []
+    # YOUTUBE_CHANNEL_IDS (comma or space separated) overrides channels.txt.
+    channels = re.split(r"[,\s]+", os.getenv("YOUTUBE_CHANNEL_IDS", "").strip())
+    if channels == [""]:
+        if not CHANNELS_FILE.exists():
+            return []
+        channels = CHANNELS_FILE.read_text(encoding="utf-8").splitlines()
     rows = []
-    for raw in CHANNELS_FILE.read_text(encoding="utf-8").splitlines():
+    for raw in channels:
         cid = raw.strip()
         if not cid or cid.startswith("#"):
             continue
