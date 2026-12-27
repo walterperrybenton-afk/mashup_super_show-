@@ -157,6 +157,17 @@ def get_current_draft() -> dict:
     return json.loads(row[0])
 
 
+def draft_videos(card: dict) -> list[dict]:
+    """Every distinct video the draft would show."""
+    plan = card.get("plan", {})
+    videos = {}
+    for part in plan.get("segments", []) + plan.get("cross_platform_dance_mix", []):
+        video = part.get("video")
+        if video:
+            videos[video["video_id"]] = video
+    return list(videos.values())
+
+
 def approve_draft(draft_id: str) -> dict:
     conn = sqlite3.connect(DB_PATH)
     init_db(conn)
@@ -170,6 +181,19 @@ def approve_draft(draft_id: str) -> dict:
     if row[0] != "pending_approval":
         conn.close()
         raise ValueError("Only pending drafts can be approved")
+
+    # A license can change after the draft was made, so check again. Fail closed.
+    try:
+        failed = rss_funnel.failing_videos(
+            [video["video_id"] for video in draft_videos(json.loads(row[1]))]
+        )
+    except Exception:
+        # Request errors can carry the YouTube key in their URL, so drop the cause.
+        conn.close()
+        raise ValueError("Could not re-check licenses with YouTube, so nothing was approved") from None
+    if failed:
+        conn.close()
+        raise ValueError("No longer reusable: " + ", ".join(failed))
 
     approved_at = datetime.now(timezone.utc).isoformat()
     card = json.loads(row[1])
