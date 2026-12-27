@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from flask import Flask, jsonify, render_template_string, request
+import os
+
+from flask import Flask, jsonify, redirect, render_template_string, request
 
 import handle_registry
 import api_hunter
@@ -256,6 +258,22 @@ PORTFOLIO_HTML = """<!doctype html>
 </body>
 </html>
 """
+
+
+@app.before_request
+def block_public_sophie_actions():
+    # The hosted site has no sign-in, so Sophie's write actions stay local only.
+    if (
+        os.getenv("RAILWAY_ENVIRONMENT")
+        and request.method == "POST"
+        and request.path.startswith("/api/sophie/")
+    ):
+        return jsonify({"error": "disabled on the public site"}), 403
+
+
+@app.get("/")
+def home():
+    return redirect("/portfolio")
 
 
 @app.get("/health")
