@@ -64,6 +64,25 @@ class FlaskRouteTests(unittest.TestCase):
         show_app.app.config["TESTING"] = True
         self.client = show_app.app.test_client()
 
+    def test_public_approval_needs_the_token(self) -> None:
+        env = {"RAILWAY_ENVIRONMENT": "production", "SOPHIE_APPROVAL_TOKEN": "right"}
+        with (
+            patch.dict("os.environ", env),
+            patch.object(sophie_approval, "approve_draft", return_value={"status": "approved"}),
+        ):
+            for body in ({"draft_id": "d"}, {"draft_id": "d", "token": "wrong"}, ["right"]):
+                resp = self.client.post("/api/sophie/approve", json=body)
+                self.assertEqual(resp.status_code, 403)
+            ok = self.client.post("/api/sophie/approve", json={"draft_id": "d", "token": "right"})
+            self.assertEqual(ok.status_code, 200)
+            other = self.client.post("/api/sophie/credentials", json={"token": "right"})
+            self.assertEqual(other.status_code, 403)
+
+        env["SOPHIE_APPROVAL_TOKEN"] = ""
+        with patch.dict("os.environ", env):
+            resp = self.client.post("/api/sophie/approve", json={"draft_id": "d", "token": ""})
+            self.assertEqual(resp.status_code, 403)
+
     def test_health_route(self) -> None:
         resp = self.client.get("/health")
         self.assertEqual(resp.status_code, 200)
@@ -429,4 +448,4 @@ class ShowPlanTests(unittest.TestCase):
         )
         self.assertTrue(
             all(mix["handoff"] == "beat-locked cross-platform dance mix" for mix in mixes)
-        )
+        )

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import os
 
 from flask import Flask, jsonify, redirect, render_template_string, request
@@ -260,15 +261,29 @@ PORTFOLIO_HTML = """<!doctype html>
 """
 
 
+def has_approval_token():
+    expected = os.getenv("SOPHIE_APPROVAL_TOKEN", "")
+    payload = request.get_json(silent=True)
+    given = payload.get("token") if isinstance(payload, dict) else None
+    if not expected or not isinstance(given, str):
+        return False
+    return hmac.compare_digest(given.encode("utf-8", "replace"), expected.encode("utf-8"))
+
+
 @app.before_request
 def block_public_sophie_actions():
-    # The hosted site has no sign-in, so Sophie's write actions stay local only.
-    if (
+    # The hosted site has no sign-in: approving a draft needs the approval token,
+    # and every other Sophie write action stays local only.
+    if not (
         os.getenv("RAILWAY_ENVIRONMENT")
         and request.method == "POST"
         and request.path.startswith("/api/sophie/")
     ):
+        return None
+    if request.path != "/api/sophie/approve":
         return jsonify({"error": "disabled on the public site"}), 403
+    if not has_approval_token():
+        return jsonify({"error": "wrong or missing approval token"}), 403
 
 
 @app.get("/")
@@ -427,21 +442,34 @@ def sophie_approval_page():
         <p>Status: {{ card.status }}</p>
         {% if card.reason %}<p>{{ card.reason }}</p>{% endif %}
         {% if card.draft_id and card.status == "pending_approval" %}
+        {% if needs_token %}
+        <label>Approval token <input id="token" type="password" autocomplete="current-password"></label>
+        {% endif %}
         <button onclick="approve()">Approve final draft</button>
+        <p id="result"></p>
         <script>
           async function approve() {
             const response = await fetch("/api/sophie/approve", {
               method: "POST",
               headers: {"Content-Type": "application/json"},
-              body: JSON.stringify({draft_id: {{ card.draft_id|tojson }}})
+              body: JSON.stringify({
+                draft_id: {{ card.draft_id|tojson }},
+                token: document.getElementById("token")?.value
+              })
             });
-            document.body.innerText = response.ok ? "Approved" : "Approval failed";
+            if (response.ok) {
+              document.body.innerText = "Approved";
+              return;
+            }
+            document.getElementById("result").innerText =
+              response.status === 403 ? "Wrong or missing token" : "Approval failed";
           }
         </script>
         {% endif %}
         </body></html>
         """,
         card=card,
+        needs_token=bool(os.getenv("RAILWAY_ENVIRONMENT")),
     )
 
 
@@ -452,4 +480,4 @@ def portfolio():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host="127.0.0.1", port=5000, debug=False)
