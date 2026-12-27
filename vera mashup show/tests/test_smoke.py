@@ -257,6 +257,11 @@ class SophieApprovalTests(unittest.TestCase):
                 self.assertEqual(card["status"], "pending_approval")
                 approved = sophie_approval.approve_draft(card["draft_id"])
                 self.assertEqual(approved["status"], "approved")
+                self.assertEqual(sophie_approval.get_current_draft()["status"], "approved")
+
+                retry = sophie_approval.generate_draft(date(2026, 12, 27), once=True)
+                self.assertEqual(retry["draft_id"], card["draft_id"])
+                self.assertEqual(retry["status"], "approved")
 
 
 class DirectorTests(unittest.TestCase):
@@ -459,4 +464,4 @@ class ShowPlanTests(unittest.TestCase):
         )
         self.assertTrue(
             all(mix["handoff"] == "beat-locked cross-platform dance mix" for mix in mixes)
-        )
+        )

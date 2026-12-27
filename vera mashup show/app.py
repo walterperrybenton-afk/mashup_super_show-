@@ -394,7 +394,8 @@ def api_sophie_approval_card():
 @app.post("/api/sophie/generate")
 def api_sophie_generate():
     try:
-        card = sophie_approval.generate_draft()
+        payload = request.get_json(silent=True) or {}
+        card = sophie_approval.generate_draft(once=payload.get("once") is True)
     except Exception:
         # Request errors can carry the YouTube key in their URL, so log no details.
         app.logger.error("Draft generation failed")
@@ -496,4 +497,4 @@ def portfolio():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host="127.0.0.1", port=5000, debug=False)
