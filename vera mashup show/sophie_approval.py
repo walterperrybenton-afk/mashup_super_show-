@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import rss_funnel
+import show_plan
+
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "show_drafts.sqlite3"
+APPROVAL_CARD_PATH = BASE_DIR / "approval_card.json"
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS show_drafts (
+            draft_id TEXT PRIMARY KEY,
+            show_date TEXT NOT NULL,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            approved_at TEXT,
+            plan_json TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+
+
+def _draft_id(show_date: date, created_at: datetime) -> str:
+    return f"{show_date.isoformat()}-{created_at.strftime('%H%M%S')}"
+
+
+def generate_draft(show_date: date | None = None) -> dict:
+    target_date = show_date or (datetime.now(timezone.utc).date() + timedelta(days=1))
+    created_at = datetime.now(timezone.utc)
+    draft_id = _draft_id(target_date, created_at)
+
+    rss_funnel.seed_and_verify(
+        keywords=["vera", "dance", "mashup", "viral"],
+        limit=100,
+    )
+    candidates = rss_funnel.get_reusable_candidates(limit=100)
+
+    try:
+        plan = show_plan.build_show_plan(candidates)
+        status = "pending_approval"
+        reason = ""
+    except ValueError as exc:
+        plan = {
+            "status": "blocked",
+            "duration_sec": 90,
+            "segments": [],
+        }
+        status = "blocked"
+        reason = str(exc)
+
+    card = {
+        "draft_id": draft_id,
+        "show_date": target_date.isoformat(),
+        "status": status,
+        "created_at": created_at.isoformat(),
+        "approval_cutoff": "8:00 PM",
+        "reason": reason,
+        "reuse_candidate_count": len(candidates),
+        "plan": plan,
+    }
+
+    conn = sqlite3.connect(DB_PATH)
+    init_db(conn)
+    conn.execute(
+        """
+        INSERT INTO show_drafts
+        (draft_id, show_date, status, created_at, approved_at, plan_json)
+        VALUES (?, ?, ?, ?, NULL, ?)
+        """,
+        (
+            draft_id,
+            target_date.isoformat(),
+            status,
+            created_at.isoformat(),
+            json.dumps(card),
+        ),
+    )
+    conn.commit()
+    conn.close()
+    APPROVAL_CARD_PATH.write_text(json.dumps(card, indent=2), encoding="utf-8")
+    return card
+
+
+def get_current_draft() -> dict:
+    if not DB_PATH.exists():
+        return {
+            "status": "blocked",
+            "reason": "No nightly draft has been generated",
+            "show_date": (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat(),
+        }
+
+    conn = sqlite3.connect(DB_PATH)
+    init_db(conn)
+    row = conn.execute(
+        """
+        SELECT plan_json
+        FROM show_drafts
+        WHERE show_date >= ?
+        ORDER BY created_at DESC
+        LIMIT 1
+        """,
+        (datetime.now(timezone.utc).date().isoformat(),),
+    ).fetchone()
+    conn.close()
+    if not row:
+        return {
+            "status": "blocked",
+            "reason": "No draft exists for the next show",
+            "show_date": (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat(),
+        }
+    return json.loads(row[0])
+
+
+def approve_draft(draft_id: str) -> dict:
+    conn = sqlite3.connect(DB_PATH)
+    init_db(conn)
+    row = conn.execute(
+        "SELECT status, plan_json FROM show_drafts WHERE draft_id = ?",
+        (draft_id,),
+    ).fetchone()
+    if not row:
+        conn.close()
+        raise LookupError("Draft not found")
+    if row[0] != "pending_approval":
+        conn.close()
+        raise ValueError("Only pending drafts can be approved")
+
+    approved_at = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        "UPDATE show_drafts SET status = 'approved', approved_at = ? WHERE draft_id = ?",
+        (approved_at, draft_id),
+    )
+    conn.commit()
+    conn.close()
+
+    card = json.loads(row[1])
+    card["status"] = "approved"
+    card["approved_at"] = approved_at
+    APPROVAL_CARD_PATH.write_text(json.dumps(card, indent=2), encoding="utf-8")
+    return card
+
+
+def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Sophie nightly show draft")
+    parser.add_argument("action", choices=["generate", "approve"])
+    parser.add_argument("--draft-id")
+    args = parser.parse_args()
+
+    if args.action == "generate":
+        card = generate_draft()
+        print(f"{card['status']} {card['draft_id']}")
+        return 0
+    if not args.draft_id:
+        parser.error("--draft-id is required")
+    card = approve_draft(args.draft_id)
+    print(f"approved {card['draft_id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

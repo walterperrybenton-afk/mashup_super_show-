@@ -1,0 +1,107 @@
+latform win32 -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Admin\show_stack\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Admin\show_stack
+collected 1 item
+
+tests/test_show_gate.py::test_rules_and_cutoffs_smoke PASSED                                 [100%]
+
+======================================== 1 passed in 0.38s ========================================
+latform win32 -- Python 3.15.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Admin\show_stack\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Admin\show_stack
+collected 1 item
+
+tests/test_show_gate.py::test_rules_and_cutoffs_smoke PASSED                                 [100%]
+
+======================================== 1 passed in 0.38s ========================================
+%USERPROFILE%\show_stack\run_gate.cmd@echo off
+setlocal
+cd /d "%~dp0"
+set "PYTHONPATH=%CD%"
+set "SOPHIE_DB_PATH=%TEMP%\sophie_show_gate.db"
+".venv\Scripts\python.exe" -m py_compile src\*.py tests\*.py
+if errorlevel 1 exit /b %errorlevel%
+".venv\Scripts\python.exe" -m pytest -v %*@echo off
+setlocal
+set "ROOT=%USERPROFILE%\show_stack"
+if not exist "%ROOT%\src" mkdir "%ROOT%\src"
+
+(
+echo from __future__ import annotations
+echo.
+echo import json
+echo import os
+echo from datetime import datetime
+echo.
+echo from flask import Flask, jsonify, request
+echo.
+echo from src.ledger_store import LedgerStore
+echo from src.rules_core import DEFAULT_SHOW_TZ, build_ledger_entry
+echo from src.security_core import mask_text, verify_stripe_webhook
+echo.
+echo WEBHOOK_SECRET = os.environ.get^("STRIPE_WEBHOOK_SECRET", "whsec_dev_local"^)
+echo DB_PATH = os.environ.get^("SOPHIE_DB_PATH", "sophie_local.db"^)
+echo STORE = LedgerStore^(DB_PATH^)
+echo.
+echo app = Flask^(__name__^)
+echo.
+echo @app.get^("/health"^)
+echo def health^(^):
+echo     return jsonify^({"status": "ok", "db": str^(STORE.db_path^)}^)
+echo.
+echo @app.post^("/api/webhooks/stripe"^)
+echo def stripe_webhook^(^):
+echo     raw_body = request.get_data^(^)
+echo     sig_header = request.headers.get^("Stripe-Signature", ""^)
+echo.
+echo     try:
+echo         valid = verify_stripe_webhook^(raw_body, sig_header, WEBHOOK_SECRET^)
+echo     except ValueError as exc:
+echo         return jsonify^({"status": "invalid_signature", "error": mask_text^(str^(exc^)^)}^), 400
+echo.
+echo     if not valid:
+echo         return jsonify^({"status": "rejected"}^), 401
+echo.
+echo     event = json.loads^(raw_body.decode^("utf-8"^)^)
+echo     obj = event.get^("data", {}^).get^("object", {}^)
+echo     if obj.get^("payment_status"^) != "paid":
+echo         return jsonify^({"status": "ignored_unpaid"}^), 200
+echo.
+echo     meta = obj.get^("metadata", {}^)
+echo     entry = build_ledger_entry^(
+echo         event_id=event["id"],
+echo         tier_code=meta.get^("tier_code", "desk_drop"^),
+echo         requested_rule=meta.get^("requested_rule", "prop"^),
+echo         event_local_dt=datetime.now^(DEFAULT_SHOW_TZ^),
+echo     ^)
+echo     inserted = STORE.record_entry_atomic^(entry^)
+echo     return jsonify^({"status": "recorded" if inserted else "duplicate_skipped", "event_id": entry.event_id}^), 200
+) > "%ROOT%\src\app.py"
+
+(
+echo from __future__ import annotations
+echo.
+echo import argparse
+echo import subprocess
+echo import sys
+echo from pathlib import Path
+echo.
+echo def run^(cmd: list[str], cwd: Path^) -^> None:
+echo     res = subprocess.run^(cmd, cwd=cwd, check=False^)
+echo     if res.returncode != 0:
+echo         raise SystemExit^(f"BLOCKED ^{res.returncode^}: {' '.join^(cmd^)}"^)
+echo.
+echo def main^(^) -^> None:
+echo     parser = argparse.ArgumentParser^(description="Show stack gate runner"^)
+echo     parser.add_argument^("action", choices=["gate", "stress"]^)
+echo     args = parser.parse_args^(^)
+echo.
+echo     root = Path^(__file__^).resolve^(^).parent.parent
+echo     run^([sys.executable, "-m", "pytest", "-v", "tests/test_show_gate.py"], root^)
+echo     if args.action == "stress":
+echo         print^("SHOW GATE: GREEN"^)
+echo
+echo     main^(^)
+) > "%ROOT%\src\showctl.py"
+
+echo APP_MODULES_OK%USERPROFILE%\show_stack\add_app_modules.cmd

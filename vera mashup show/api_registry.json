@@ -1,0 +1,105 @@
+{
+  "updated_at": "2026-12-26",
+  "sources": [
+    {
+      "name": "YouTube Data API",
+      "website": "YouTube",
+      "status": "key_missing",
+      "auth": "API key",
+      "required_secrets": ["YOUTUBE_API_KEY"],
+      "docs_url": "https://developers.google.com/youtube/v3/getting-started",
+      "setup_url": "https://console.cloud.google.com/apis/credentials",
+      "endpoint": "https://www.googleapis.com/youtube/v3/videos",
+      "purpose": "Batch video metadata, view counts, license, privacy, and embeddable status"
+    },
+    {
+      "name": "YouTube RSS",
+      "website": "YouTube",
+      "status": "ready",
+      "auth": "Public RSS",
+      "required_secrets": [],
+      "docs_url": "https://developers.google.com/youtube/v3/guides/implementation/videos",
+      "setup_url": "",
+      "endpoint": "https://www.youtube.com/feeds/videos.xml",
+      "purpose": "Zero-quota recent-video discovery"
+    },
+    {
+      "name": "Twitch Helix",
+      "website": "Twitch",
+      "status": "key_missing",
+      "auth": "OAuth client credentials",
+      "required_secrets": ["TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET"],
+      "docs_url": "https://dev.twitch.tv/docs/authentication",
+      "setup_url": "https://dev.twitch.tv/console/apps",
+      "endpoint": "https://api.twitch.tv/helix",
+      "purpose": "Twitch clips, channels, users, and live metadata"
+    },
+    {
+      "name": "Instagram Graph API",
+      "website": "Instagram",
+      "status": "key_missing",
+      "auth": "OAuth 2.0",
+      "required_secrets": ["META_APP_ID", "META_APP_SECRET", "INSTAGRAM_ACCESS_TOKEN"],
+      "docs_url": "https://developers.facebook.com/docs/instagram-platform",
+      "setup_url": "https://developers.facebook.com/apps/",
+      "endpoint": "https://graph.instagram.com",
+      "purpose": "Instagram account media and profile metadata"
+    },
+    {
+      "name": "Facebook Graph API",
+      "website": "Facebook",
+      "status": "not_created",
+      "auth": "OAuth 2.0",
+      "required_secrets": ["META_APP_ID", "META_APP_SECRET", "FACEBOOK_PAGE_ACCESS_TOKEN"],
+      "docs_url": "https://developers.facebook.com/docs/graph-api",
+      "setup_url": "https://developers.facebook.com/apps/",
+      "endpoint": "https://graph.facebook.com",
+      "purpose": "Reserved for a future Facebook Page; not created by Perry"
+    },
+    {
+      "name": "X API",
+      "website": "X",
+      "status": "key_missing",
+      "auth": "OAuth 2.0 bearer",
+      "required_secrets": ["X_BEARER_TOKEN"],
+      "docs_url": "https://docs.x.com/x-api",
+      "setup_url": "https://developer.x.com/en/portal/dashboard",
+      "endpoint": "https://api.x.com/2",
+      "purpose": "X posts, users, and public metrics"
+    },
+    {
+      "name": "Reddit API",
+      "website": "Reddit",
+      "status": "key_missing",
+      "auth": "OAuth 2.0 script app",
+      "required_secrets": ["REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USER_AGENT"],
+      "docs_url": "https://www.reddit.com/dev/api",
+      "setup_url": "https://www.reddit.com/prefs/apps",
+      "endpoint": "https://oauth.reddit.com",
+      "purpose": "Reddit posts, users, and public discussion metadata"
+    },
+    {
+      "name": "GIPHY API",
+      "website": "GIPHY",
+      "status": "key_missing",
+      "auth": "API key",
+      "required_secrets": ["GIPHY_API_KEY"],
+      "docs_url": "https://developers.giphy.com/docs/",
+      "setup_url": "https://developers.giphy.com/dashboard/",
+      "endpoint": "https://api.giphy.com/v1",
+      "purpose": "Licensed asset discovery; reuse remains manual approval"
+    }
+  ],
+  "archived": [
+    {
+      "name": "TikTok API",
+      "reason": "Dropped from the show on Dec 23, 2026",
+      "status": "archived"
+    },
+    {
+      "name": "Rumble API",
+      "reason": "Rumble was not created",
+      "status": "archived"
+    }
+  ]
+}

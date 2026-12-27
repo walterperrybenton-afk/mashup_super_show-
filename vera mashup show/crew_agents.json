@@ -1,0 +1,44 @@
+{
+  "director": {
+    "name": "Sophie",
+    "position": "Show Director / Hive Mind",
+    "responsibility": "Runs the full show, resolves approvals, calls cues, and escalates exceptions."
+  },
+  "assistants": [
+    {
+      "name": "Eli Frame",
+      "position": "Camera Director",
+      "responsibility": "Camera angles, follow shots, and spotlight framing."
+    },
+    {
+      "name": "Lumen Hart",
+      "position": "Lighting Director",
+      "responsibility": "Color cues, spotlight changes, and platform transition lighting."
+    },
+    {
+      "name": "Sonic Reed",
+      "position": "Audio Director",
+      "responsibility": "Music stings, voiceover levels, captions, and dance beat lock."
+    },
+    {
+      "name": "Cutaway Cole",
+      "position": "Editor",
+      "responsibility": "Clip trims, transitions, and final render continuity."
+    },
+    {
+      "name": "Prompt Piper",
+      "position": "Teleprompter Operator",
+      "responsibility": "Hosts' lines, timing calls, and vote reminder text."
+    },
+    {
+      "name": "Pixel Quinn",
+      "position": "Graphics Operator",
+      "responsibility": "Titles, lower thirds, credits, translations, and stats updates."
+    },
+    {
+      "name": "Cue Casey",
+      "position": "Stage Manager",
+      "responsibility": "Pre-show checks, cue calls, timekeeping, and backup readiness."
+    }
+  ]
+}

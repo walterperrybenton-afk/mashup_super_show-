@@ -1,0 +1,1 @@
+C:\vera mashup show\check_manifest.cmd
