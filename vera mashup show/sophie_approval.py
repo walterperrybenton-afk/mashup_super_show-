@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import notify
 import rss_funnel
 import show_plan
 
@@ -75,10 +76,14 @@ def generate_draft(show_date: date | None = None, once: bool = False) -> dict:
     created_at = datetime.now(timezone.utc)
     draft_id = _draft_id(target_date, created_at)
 
-    rss_funnel.seed_and_verify(
-        keywords=["vera", "dance", "mashup", "viral"],
-        limit=100,
-    )
+    try:
+        rss_funnel.seed_and_verify(
+            keywords=["vera", "dance", "mashup", "viral"],
+            limit=100,
+        )
+    except Exception:
+        notify.draft_failed(target_date.isoformat())
+        raise
     candidates = rss_funnel.get_reusable_candidates(limit=100)
 
     try:
@@ -124,6 +129,7 @@ def generate_draft(show_date: date | None = None, once: bool = False) -> dict:
     conn.commit()
     conn.close()
     APPROVAL_CARD_PATH.write_text(json.dumps(card, indent=2), encoding="utf-8")
+    notify.draft_ready(card)
     return card
 
 
