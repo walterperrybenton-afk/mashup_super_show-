@@ -5,6 +5,7 @@ import os
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import rss_funnel
 import show_plan
@@ -14,6 +15,13 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or BASE_DIR)
 DB_PATH = DATA_DIR / "show_drafts.sqlite3"
 APPROVAL_CARD_PATH = DATA_DIR / "approval_card.json"
+# Show dates follow the show's own clock: 8 PM there is already tomorrow in UTC.
+SHOW_TIMEZONE = ZoneInfo(os.getenv("SHOW_TIMEZONE") or "America/Chicago")
+MAX_DRAFTS_PER_SHOW = 3
+
+
+def _today() -> date:
+    return datetime.now(SHOW_TIMEZONE).date()
 
 
 def init_db(conn: sqlite3.Connection) -> None:
@@ -36,8 +44,34 @@ def _draft_id(show_date: date, created_at: datetime) -> str:
     return f"{show_date.isoformat()}-{created_at.strftime('%H%M%S')}"
 
 
-def generate_draft(show_date: date | None = None) -> dict:
-    target_date = show_date or (datetime.now(timezone.utc).date() + timedelta(days=1))
+def _usable_drafts(show_date: date) -> list[dict]:
+    """Pending or approved drafts for a show, newest first."""
+    conn = sqlite3.connect(DB_PATH)
+    init_db(conn)
+    rows = conn.execute(
+        """
+        SELECT status, approved_at, plan_json FROM show_drafts
+        WHERE show_date = ? AND status != 'blocked'
+        ORDER BY created_at DESC
+        """,
+        (show_date.isoformat(),),
+    ).fetchall()
+    conn.close()
+    cards = []
+    for status, approved_at, plan_json in rows:
+        card = {**json.loads(plan_json), "status": status}
+        if approved_at:
+            card["approved_at"] = approved_at
+        cards.append(card)
+    return cards
+
+
+def generate_draft(show_date: date | None = None, once: bool = False) -> dict:
+    """Create a draft. With once=True (the nightly job), a retry gets the existing one."""
+    target_date = show_date or (_today() + timedelta(days=1))
+    existing = _usable_drafts(target_date)
+    if existing and (once or len(existing) >= MAX_DRAFTS_PER_SHOW):
+        return existing[0]
     created_at = datetime.now(timezone.utc)
     draft_id = _draft_id(target_date, created_at)
 
@@ -98,7 +132,7 @@ def get_current_draft() -> dict:
         return {
             "status": "blocked",
             "reason": "No nightly draft has been generated",
-            "show_date": (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat(),
+            "show_date": (_today() + timedelta(days=1)).isoformat(),
         }
 
     conn = sqlite3.connect(DB_PATH)
@@ -111,14 +145,14 @@ def get_current_draft() -> dict:
         ORDER BY created_at DESC
         LIMIT 1
         """,
-        (datetime.now(timezone.utc).date().isoformat(),),
+        (_today().isoformat(),),
     ).fetchone()
     conn.close()
     if not row:
         return {
             "status": "blocked",
             "reason": "No draft exists for the next show",
-            "show_date": (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat(),
+            "show_date": (_today() + timedelta(days=1)).isoformat(),
         }
     return json.loads(row[0])
 
@@ -138,16 +172,16 @@ def approve_draft(draft_id: str) -> dict:
         raise ValueError("Only pending drafts can be approved")
 
     approved_at = datetime.now(timezone.utc).isoformat()
+    card = json.loads(row[1])
+    card["status"] = "approved"
+    card["approved_at"] = approved_at
     conn.execute(
-        "UPDATE show_drafts SET status = 'approved', approved_at = ? WHERE draft_id = ?",
-        (approved_at, draft_id),
+        "UPDATE show_drafts SET status = 'approved', approved_at = ?, plan_json = ? WHERE draft_id = ?",
+        (approved_at, json.dumps(card), draft_id),
     )
     conn.commit()
     conn.close()
 
-    card = json.loads(row[1])
-    card["status"] = "approved"
-    card["approved_at"] = approved_at
     APPROVAL_CARD_PATH.write_text(json.dumps(card, indent=2), encoding="utf-8")
     return card
 
