@@ -255,7 +255,14 @@ class SophieApprovalTests(unittest.TestCase):
             ):
                 card = sophie_approval.generate_draft(date(2026, 12, 27))
                 self.assertEqual(card["status"], "pending_approval")
-                approved = sophie_approval.approve_draft(card["draft_id"])
+                for failing in (
+                    patch.object(rss_funnel, "failing_videos", return_value=["reuse_1"]),
+                    patch.object(rss_funnel, "failing_videos", side_effect=RuntimeError),
+                ):
+                    with failing, self.assertRaises(ValueError):
+                        sophie_approval.approve_draft(card["draft_id"])
+                with patch.object(rss_funnel, "failing_videos", return_value=[]):
+                    approved = sophie_approval.approve_draft(card["draft_id"])
                 self.assertEqual(approved["status"], "approved")
                 self.assertEqual(sophie_approval.get_current_draft()["status"], "approved")
 

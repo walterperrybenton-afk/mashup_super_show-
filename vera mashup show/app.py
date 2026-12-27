@@ -453,6 +453,17 @@ def sophie_approval_page():
         <p>Show date: {{ card.show_date }}</p>
         <p>Status: {{ card.status }}</p>
         {% if card.reason %}<p>{{ card.reason }}</p>{% endif %}
+        {% if videos %}
+        <h2>Videos to check ({{ videos|length }})</h2>
+        <p>Open each one and confirm the uploader owns the footage and music.
+        Approving re-checks the Creative Commons license with YouTube.</p>
+        <ul>
+          {% for v in videos %}
+          <li><a href="https://www.youtube.com/watch?v={{ v.video_id|urlencode }}"
+              target="_blank" rel="noopener">{{ v.attribution or v.title or v.video_id }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
         {% if needs_token %}
         <label>Approval token <input id="token" type="password" autocomplete="current-password"></label>
         {% endif %}
@@ -474,8 +485,9 @@ def sophie_approval_page():
               })
             });
             if (!response.ok) {
-              result.innerText =
-                response.status === 403 ? "Wrong or missing token" : "That failed";
+              const body = await response.json().catch(() => ({}));
+              result.innerText = response.status === 403
+                ? "Wrong or missing token" : body.error || "That failed";
             } else if (action === "approve") {
               document.body.innerText = "Approved";
             } else {
@@ -486,6 +498,7 @@ def sophie_approval_page():
         </body></html>
         """,
         card=card,
+        videos=sophie_approval.draft_videos(card),
         needs_token=bool(os.getenv("RAILWAY_ENVIRONMENT")),
     )
 

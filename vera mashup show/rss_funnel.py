@@ -86,6 +86,33 @@ def fetch_rss_ids(max_per_channel: int = 15) -> list[tuple[str, str, str]]:
     return rows
 
 
+def _is_reusable(status: dict) -> bool:
+    return (
+        status.get("license") == "creativeCommon"
+        and status.get("privacyStatus") == "public"
+        and bool(status.get("embeddable"))
+    )
+
+
+def failing_videos(video_ids: list[str]) -> list[str]:
+    """Ask YouTube again and return the videos that may no longer be reused."""
+    api_key = API_KEY or get_secret("YOUTUBE_API_KEY")
+    if not api_key:
+        raise RuntimeError("YOUTUBE_API_KEY is missing")
+    passing = set()
+    for i in range(0, len(video_ids), 50):
+        resp = requests.get(
+            "https://www.googleapis.com/youtube/v3/videos",
+            params={"key": api_key, "part": "status", "id": ",".join(video_ids[i : i + 50])},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        passing.update(
+            it["id"] for it in resp.json().get("items", []) if _is_reusable(it.get("status", {}))
+        )
+    return [vid for vid in video_ids if vid not in passing]
+
+
 def seed_and_verify(keywords: list[str] | None = None, limit: int = 100) -> list[dict]:
     keywords = [k.lower() for k in (keywords or [])]
     conn = sqlite3.connect(DB_PATH)
@@ -149,13 +176,8 @@ def seed_and_verify(keywords: list[str] | None = None, limit: int = 100) -> list
                 title = snippet.get("title", "")
                 channel_title = snippet.get("channelTitle", "")
                 license_name = status.get("license", "")
-                privacy_status = status.get("privacyStatus", "")
                 embeddable = bool(status.get("embeddable", False))
-                reuse_allowed = (
-                    license_name == "creativeCommon"
-                    and privacy_status == "public"
-                    and embeddable
-                )
+                reuse_allowed = _is_reusable(status)
                 reuse_reason = (
                     "creative_common_public_embeddable"
                     if reuse_allowed
